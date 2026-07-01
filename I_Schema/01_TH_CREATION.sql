@@ -1,0 +1,101 @@
+USE master;
+GO
+IF DB_ID('TeaHouseDB') IS NOT NULL
+BEGIN
+    ALTER DATABASE TeaHouseDB SET SINGLE_USER WITH ROLLBACK IMMEDIATE;
+    DROP DATABASE TeaHouseDB;
+END
+GO
+CREATE DATABASE TeaHouseDB;
+GO
+USE TeaHouseDB;
+GO
+
+CREATE TABLE EventStatuses (
+    Id INT IDENTITY(1,1) PRIMARY KEY,
+    StatusName NVARCHAR(50) NOT NULL DEFAULT 'Доступно'
+);
+
+CREATE TABLE BookingStatuses (
+    Id INT IDENTITY(1,1) PRIMARY KEY,
+    StatusName NVARCHAR(50) NOT NULL DEFAULT 'Новая'
+);
+
+CREATE TABLE TeaTypes (
+    Id INT IDENTITY(1,1) PRIMARY KEY,
+    TypeName NVARCHAR(50) NOT NULL UNIQUE
+);
+
+CREATE TABLE Users (
+    Id INT IDENTITY(1,1) PRIMARY KEY,
+    UserName NVARCHAR(50) NOT NULL UNIQUE,
+    PasswordHash NVARCHAR(255) NOT NULL,
+    Name NVARCHAR(50) NOT NULL,
+    LastName NVARCHAR(50) NOT NULL,
+    Email NVARCHAR(50) NOT NULL CHECK (Email LIKE '%_@%.%'),
+    -- Роли в таблице: строго по твоему домену
+    Role NVARCHAR(20) NOT NULL DEFAULT 'клиент' CHECK (Role IN ('мастер', 'клиент')),
+    IsRegular BIT NOT NULL DEFAULT 0
+);
+
+CREATE TABLE TeaMasters (
+    Id INT IDENTITY(1,1) PRIMARY KEY,
+    UserId INT NOT NULL UNIQUE FOREIGN KEY REFERENCES Users(Id),
+    WorkStartDate DATE NOT NULL DEFAULT GETDATE(),
+    Bio NVARCHAR(MAX) NULL DEFAULT 'Мастер чайных церемоний'
+);
+
+CREATE TABLE MasterSchedule (
+    Id INT IDENTITY(1,1) PRIMARY KEY,
+    MasterId INT NOT NULL FOREIGN KEY REFERENCES TeaMasters(Id),
+    DayOfWeek INT NOT NULL CHECK (DayOfWeek BETWEEN 1 AND 7),
+    StartTime TIME NOT NULL,
+    EndTime TIME NOT NULL,
+    CONSTRAINT CHK_TimeOrder CHECK (EndTime > StartTime)
+);
+
+CREATE TABLE TeaEvents (
+    Id INT IDENTITY(1,1) PRIMARY KEY,
+    Title NVARCHAR(100) NOT NULL,
+    Description NVARCHAR(MAX) NOT NULL,
+    Duration INT NOT NULL CHECK (Duration > 0),
+    Price DECIMAL(10,2) NOT NULL CHECK (Price >= 0),
+    StatusId INT NOT NULL FOREIGN KEY REFERENCES EventStatuses(Id)
+);
+
+CREATE TABLE EventTeas (
+    EventId INT NOT NULL FOREIGN KEY REFERENCES TeaEvents(Id),
+    TeaTypeId INT NOT NULL FOREIGN KEY REFERENCES TeaTypes(Id),
+    PRIMARY KEY (EventId, TeaTypeId)
+);
+
+CREATE TABLE CustomerGroups (
+    Id INT IDENTITY(1,1) PRIMARY KEY,
+    GroupName NVARCHAR(100) NOT NULL
+);
+
+CREATE TABLE GroupMembers (
+    GroupId INT NOT NULL FOREIGN KEY REFERENCES CustomerGroups(Id),
+    UserId INT NOT NULL FOREIGN KEY REFERENCES Users(Id),
+    PRIMARY KEY (GroupId, UserId)
+);
+
+CREATE TABLE Schedule (
+    Id INT IDENTITY(1,1) PRIMARY KEY,
+    EventId INT NOT NULL FOREIGN KEY REFERENCES TeaEvents(Id),
+    MasterId INT NOT NULL FOREIGN KEY REFERENCES TeaMasters(Id),
+    DateTime DATETIME NOT NULL,
+    MaxParticipants INT NOT NULL DEFAULT 4,
+    CurrentParticipants INT NOT NULL DEFAULT 0
+);
+
+CREATE TABLE Booking (
+    Id INT IDENTITY(1,1) PRIMARY KEY,
+    UserId INT NOT NULL FOREIGN KEY REFERENCES Users(Id),
+    ScheduleId INT NOT NULL FOREIGN KEY REFERENCES Schedule(Id),
+    GroupId INT NULL FOREIGN KEY REFERENCES CustomerGroups(Id),
+    PeopleCount INT NOT NULL DEFAULT 1,
+    StatusId INT NOT NULL FOREIGN KEY REFERENCES BookingStatuses(Id),
+    CreatedAt DATETIME NOT NULL DEFAULT GETDATE()
+);
+GO
